@@ -1,0 +1,128 @@
+# Hlavná pipeline: build -> deploy-dev.
+# Spúšťa sa po každej zmene vetvy main.
+#
+# Pred prvým behom treba v Azure DevOps vytvoriť (názvy musia sedieť s premennými nižšie):
+#   - service connection typu Azure Resource Manager (Workload identity federation, rozsah subscription)
+#     s názvom v premennej azureServiceConnection
+#   - skupinu premenných v Pipelines > Library s názvom fmfi-devops-dev
+#     a v nej tajnú premennú DbConnectionString (ikona zámku)
+#   - self-hosted agenta v poole Default (Príloha A zadania)
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr: none
+
+pool:
+  name: Default
+
+variables:
+  - group: fmfi-devops-dev
+  - name: azureServiceConnection
+    value: 'azure-fmfi-devops'
+  - name: buildConfiguration
+    value: 'Release'
+  - name: location
+    value: 'swedencentral'
+
+stages:
+  - stage: build
+    displayName: 'build'
+    jobs:
+      - job: build
+        displayName: 'Restore, build, test, publish'
+        steps:
+          - task: UseDotNet@2
+            displayName: 'Install .NET 10 SDK'
+            inputs:
+              packageType: 'sdk'
+              version: '10.0.x'
+
+          - task: DotNetCoreCLI@2
+            displayName: 'dotnet restore'
+            inputs:
+              command: 'restore'
+              projects: 'MyBlazorApp.sln'
+
+          - task: DotNetCoreCLI@2
+            displayName: 'dotnet build'
+            inputs:
+              command: 'build'
+              projects: 'MyBlazorApp.sln'
+              arguments: '--configuration $(buildConfiguration) --no-restore'
+
+          - task: DotNetCoreCLI@2
+            displayName: 'dotnet test'
+            inputs:
+              command: 'test'
+              projects: 'MyBlazorApp.sln'
+              arguments: '--configuration $(buildConfiguration) --no-build'
+
+          # Publish iba nad aplikáciou, nie nad testami.
+          - task: DotNetCoreCLI@2
+            displayName: 'dotnet publish'
+            inputs:
+              command: 'publish'
+              publishWebProjects: false
+              projects: 'MyBlazorApp.csproj'
+              arguments: '--configuration $(buildConfiguration) --output $(Build.ArtifactStagingDirectory)/app'
+              zipAfterPublish: true
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish artifact app'
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)/app'
+              artifact: 'app'
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish artifact infra'
+            inputs:
+              targetPath: 'infra'
+              artifact: 'infra'
+
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish artifact scripts'
+            inputs:
+              targetPath: 'scripts'
+              artifact: 'scripts'
+
+  - stage: deploy_dev
+    displayName: 'deploy-dev'
+    dependsOn: build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: deploy_dev
+        displayName: 'Deploy to dev'
+        environment: 'dev'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                # Deployment job nesťahuje repozitár; artefakty sú v $(Pipeline.Workspace)/app, /infra, /scripts.
+                - task: AzureCLI@2
+                  displayName: 'Deploy infrastructure (Bicep)'
+                  inputs:
+                    azureSubscription: '$(azureServiceConnection)'
+                    scriptType: 'pscore'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      # Služba agenta môže bežať pod iným účtom, ktorý Bicep ešte nemá.
+                      az bicep install
+                      & "$(Pipeline.Workspace)/scripts/Deploy-Infra.ps1" `
+                          -ParametersFile "$(Pipeline.Workspace)/infra/main.dev.bicepparam" `
+                          -Location "$(location)"
+
+                # webAppName a webAppUrl nastavil skript Deploy-Infra.ps1.
+                - task: AzureWebApp@1
+                  displayName: 'Deploy app (AzureWebApp)'
+                  inputs:
+                    azureSubscription: '$(azureServiceConnection)'
+                    appType: 'webAppLinux'
+                    appName: '$(webAppName)'
+                    package: '$(Pipeline.Workspace)/app/*.zip'
+                    appSettings: '-ConnectionStrings__Whiyes5o "$(DbConnectionString)"'
+
+                - pwsh: Write-Host "Aplikácia beží na $(webAppUrl)"
+                  displayName: 'Show app URL'
