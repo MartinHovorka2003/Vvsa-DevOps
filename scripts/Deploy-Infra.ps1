@@ -8,12 +8,12 @@
     Ďalšie kroky v tom istom jobe ich použijú ako $(webAppName) a podobne.
 
 .EXAMPLE
-    ./scripts/Deploy-Infra.ps1 -ParametersFile infra/main.dev.bicepparam -Location swedencentral
+    ./scripts/Deploy-Infra.ps1 -ParametersFile infra/main.dev.bicepparam -Location italynorth
 #>
 [CmdletBinding()]
 param(
     [string]$ParametersFile = 'infra/main.dev.bicepparam',
-    [string]$Location = 'swedencentral'
+    [string]$Location = 'italynorth'
 )
 
 $ErrorActionPreference = 'Stop'

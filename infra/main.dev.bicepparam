@@ -4,7 +4,7 @@ using 'main.bicep'
 // webAppName musí byť globálne jedinečný (iba malé písmená, číslice a pomlčky).
 param resourceGroupName = 'rg-fmfi-devops-hovorka'
 param webAppName = 'fmfi-devops-hovorka-2026'
-param location = 'swedencentral'
+param location = 'italynorth'
 
 param tags = {
   course: 'fmfi-devops'

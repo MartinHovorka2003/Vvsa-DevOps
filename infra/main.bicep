@@ -1,12 +1,12 @@
 // Želaný stav celého prostredia: resource group, App Service plán F1 a webová aplikácia.
 // Tento súbor je jediný zdroj pravdy o infraštruktúre. Zmeny robte iba cez pull request.
 //
-// Náhľad zmeny:  az deployment sub what-if --location swedencentral --parameters infra/main.dev.bicepparam
-// Nasadenie:     az deployment sub create  --location swedencentral --parameters infra/main.dev.bicepparam
+// Náhľad zmeny:  az deployment sub what-if --location italynorth --parameters infra/main.dev.bicepparam
+// Nasadenie:     az deployment sub create  --location italynorth --parameters infra/main.dev.bicepparam
 targetScope = 'subscription'
 
 @description('Azure región pre všetky zdroje. Musí byť povolený pre vašu subscription.')
-param location string = 'swedencentral'
+param location string = 'italynorth'
 
 @description('Názov resource group.')
 @minLength(1)
