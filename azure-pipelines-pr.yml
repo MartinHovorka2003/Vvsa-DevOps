@@ -1,0 +1,63 @@
+# Kontrolná pipeline pre pull request (bod 6).
+# Obnoví balíky, zostaví aplikáciu, spustí testy a ukáže náhľad zmeny infraštruktúry (what-if).
+# Nič nenasadzuje a nepublikuje žiadny artefakt.
+#
+# Bežný push ju nespúšťa (trigger: none). Pri pull requeste do main ju spúšťa pravidlo vetvy main:
+# Repos > Branches > main > Branch policies > Build validation.
+
+trigger: none
+pr: none
+
+pool:
+  name: Default
+
+variables:
+  - name: azureServiceConnection
+    value: 'azure-fmfi-devops'
+  - name: buildConfiguration
+    value: 'Release'
+  - name: location
+    value: 'italynorth'
+
+jobs:
+  - job: pr_check
+    displayName: 'Build, test a what-if'
+    steps:
+      - task: UseDotNet@2
+        displayName: 'Install .NET 10 SDK'
+        inputs:
+          packageType: 'sdk'
+          version: '10.0.x'
+
+      - task: DotNetCoreCLI@2
+        displayName: 'dotnet restore'
+        inputs:
+          command: 'restore'
+          projects: 'MyBlazorApp.sln'
+
+      - task: DotNetCoreCLI@2
+        displayName: 'dotnet build'
+        inputs:
+          command: 'build'
+          projects: 'MyBlazorApp.sln'
+          arguments: '--configuration $(buildConfiguration) --no-restore'
+
+      - task: DotNetCoreCLI@2
+        displayName: 'dotnet test'
+        inputs:
+          command: 'test'
+          projects: 'MyBlazorApp.sln'
+          arguments: '--configuration $(buildConfiguration) --no-build'
+
+      # Výsledok what-if skript pridá do súhrnu behu (záložka Summary / Extensions).
+      - task: AzureCLI@2
+        displayName: 'What-if: náhľad zmeny infraštruktúry'
+        inputs:
+          azureSubscription: '$(azureServiceConnection)'
+          scriptType: 'pscore'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            az bicep install
+            & "$(Build.SourcesDirectory)/scripts/Show-WhatIf.ps1" `
+                -ParametersFile "$(Build.SourcesDirectory)/infra/main.dev.bicepparam" `
+                -Location "$(location)"
