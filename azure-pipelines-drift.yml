@@ -1,0 +1,47 @@
+# Kontrola driftu: GitOps (bod 10).
+# Podľa plánu porovná skutočný stav v Azure so stavom v Gite (what-if).
+# Ak nájde rozdiel (drift), zlyhá. S parametrom reconcile = true stav z Gitu znova nasadí.
+
+trigger: none
+pr: none
+
+# Spúšťa sa každý deň o 6:00 UTC, aj keď v main nie je nový commit (always: true).
+schedules:
+  - cron: '0 6 * * *'
+    displayName: 'Denná kontrola driftu'
+    branches:
+      include:
+        - main
+    always: true
+
+parameters:
+  - name: reconcile
+    displayName: 'Opraviť drift (nasadiť stav z Gitu)'
+    type: boolean
+    default: false
+
+pool:
+  name: Default
+
+variables:
+  - name: azureServiceConnection
+    value: 'azure-fmfi-devops'
+  - name: location
+    value: 'italynorth'
+
+jobs:
+  - job: drift
+    displayName: 'Kontrola driftu'
+    steps:
+      - task: AzureCLI@2
+        displayName: 'Test-Drift (reconcile = ${{ parameters.reconcile }})'
+        inputs:
+          azureSubscription: '$(azureServiceConnection)'
+          scriptType: 'pscore'
+          scriptLocation: 'inlineScript'
+          inlineScript: |
+            az bicep install
+            & "$(Build.SourcesDirectory)/scripts/Test-Drift.ps1" `
+                -ParametersFile "$(Build.SourcesDirectory)/infra/main.dev.bicepparam" `
+                -Location "$(location)" `
+                -Reconcile ${{ parameters.reconcile }}
